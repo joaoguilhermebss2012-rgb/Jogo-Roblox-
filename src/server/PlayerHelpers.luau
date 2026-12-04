@@ -14,6 +14,15 @@ function PlayerHelpers.Notify(player: Player, message: string, color: Color3?)
 	notifyEvent:FireClient(player, message, color or Color3.fromRGB(0, 220, 255))
 end
 
+function PlayerHelpers.GetRebirthMultiplier(player: Player): number
+	local leaderstats = player:FindFirstChild("leaderstats")
+	local rebirths = leaderstats and leaderstats:FindFirstChild("Rebirths")
+	if rebirths and rebirths:IsA("IntValue") then
+		return 1 + (rebirths.Value * 0.5)
+	end
+	return 1
+end
+
 function PlayerHelpers.GetMoneyValue(player: Player): IntValue?
 	local leaderstats = player:FindFirstChild("leaderstats")
 	if not leaderstats then

@@ -1,5 +1,5 @@
 --!strict
--- Sistema de Pets Memes Flutuantes (Server)
+-- Sistema de Pets Memes 3D Flutuantes (Server)
 local Players = game:GetService("Players")
 
 local PlayerHelpers = require(script.Parent:WaitForChild("PlayerHelpers"))
@@ -11,6 +11,7 @@ export type PetInfo = {
 	Name: string,
 	Price: number,
 	Color: Color3,
+	AccentColor: Color3,
 	LuckMultiplier: number,
 	Position: Vector3,
 	PadColor: Color3,
@@ -21,7 +22,8 @@ PetManager.Pets = {
 		Id = "HamsterPet",
 		Name = "🐹 Pet Hamster Triste",
 		Price = 500,
-		Color = Color3.fromRGB(255, 180, 130),
+		Color = Color3.fromRGB(255, 185, 130),
+		AccentColor = Color3.fromRGB(255, 225, 200),
 		LuckMultiplier = 1.5,
 		Position = Vector3.new(-45, 1, -20),
 		PadColor = Color3.fromRGB(255, 105, 180),
@@ -30,14 +32,25 @@ PetManager.Pets = {
 		Id = "ChillPet",
 		Name = "🦫 Pet Chill Guy",
 		Price = 2000,
-		Color = Color3.fromRGB(160, 100, 50),
+		Color = Color3.fromRGB(165, 105, 55),
+		AccentColor = Color3.fromRGB(70, 120, 210),
 		LuckMultiplier = 2.5,
 		Position = Vector3.new(45, 1, -20),
 		PadColor = Color3.fromRGB(210, 130, 70),
 	},
 } :: { [string]: PetInfo }
 
--- Cria o Pet visual e faz ele seguir o ombro do jogador
+local function attachPart(root: BasePart, part: BasePart, offset: CFrame)
+	part.CanCollide = false
+	part.Anchored = false
+	part.Massless = true
+	part.CFrame = root.CFrame * offset
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = part
+	weld.Parent = part
+end
+
 function PetManager.EquipPet(player: Player, petKey: string)
 	local petData = PetManager.Pets[petKey]
 	if not petData then
@@ -64,23 +77,57 @@ function PetManager.EquipPet(player: Player, petKey: string)
 	local petModel = Instance.new("Model")
 	petModel.Name = "EquippedMemePet"
 
-	local petPart = Instance.new("Part")
-	petPart.Name = "PetBody"
-	petPart.Shape = Enum.PartType.Ball
-	petPart.Size = Vector3.new(2, 2, 2)
-	petPart.Color = petData.Color
-	petPart.Material = Enum.Material.Neon
-	petPart.CanCollide = false
-	petPart.Anchored = false
-	petPart.Massless = true
-	petPart.CFrame = hrp.CFrame * CFrame.new(3, 2.5, 2)
-	petPart.Parent = petModel
+	local petBody = Instance.new("Part")
+	petBody.Name = "PetBody"
+	petBody.Shape = Enum.PartType.Ball
+	petBody.Size = Vector3.new(2.1, 2.0, 2.1)
+	petBody.Color = petData.Color
+	petBody.Material = Enum.Material.SmoothPlastic
+	petBody.CanCollide = false
+	petBody.Anchored = false
+	petBody.Massless = true
+	petBody.CFrame = hrp.CFrame * CFrame.new(3, 2.5, 2)
+	petBody.Parent = petModel
+
+	-- Orelhas / Acessório
+	local earL = Instance.new("Part")
+	earL.Shape = Enum.PartType.Ball
+	earL.Size = Vector3.new(0.65, 0.65, 0.4)
+	earL.Color = petData.AccentColor
+	earL.Material = Enum.Material.SmoothPlastic
+	earL.Parent = petModel
+	attachPart(petBody, earL, CFrame.new(-0.75, 0.85, 0.1))
+
+	local earR = earL:Clone()
+	earR.Parent = petModel
+	attachPart(petBody, earR, CFrame.new(0.75, 0.85, 0.1))
+
+	-- Olhos brilhantes (meme triste / chill)
+	local eyeL = Instance.new("Part")
+	eyeL.Shape = Enum.PartType.Ball
+	eyeL.Size = Vector3.new(0.45, 0.45, 0.35)
+	eyeL.Color = Color3.fromRGB(15, 15, 20)
+	eyeL.Material = Enum.Material.SmoothPlastic
+	eyeL.Parent = petModel
+	attachPart(petBody, eyeL, CFrame.new(-0.45, 0.25, -0.92))
+
+	local eyeR = eyeL:Clone()
+	eyeR.Parent = petModel
+	attachPart(petBody, eyeR, CFrame.new(0.45, 0.25, -0.92))
+
+	local aura = Instance.new("ParticleEmitter")
+	aura.Rate = 5
+	aura.Lifetime = NumberRange.new(0.6, 1.1)
+	aura.Speed = NumberRange.new(1, 2)
+	aura.Size = NumberSequence.new(0.3, 0)
+	aura.Color = ColorSequence.new(petData.Color, Color3.fromRGB(255, 255, 180))
+	aura.Parent = petBody
 
 	local billboard = Instance.new("BillboardGui")
 	billboard.Size = UDim2.fromOffset(170, 42)
-	billboard.StudsOffset = Vector3.new(0, 2.2, 0)
+	billboard.StudsOffset = Vector3.new(0, 2.3, 0)
 	billboard.AlwaysOnTop = true
-	billboard.Adornee = petPart
+	billboard.Adornee = petBody
 	billboard.Parent = petModel
 
 	local label = Instance.new("TextLabel")
@@ -93,7 +140,7 @@ function PetManager.EquipPet(player: Player, petKey: string)
 	label.TextStrokeTransparency = 0
 	label.Parent = billboard
 
-	local attachment0 = Instance.new("Attachment", petPart)
+	local attachment0 = Instance.new("Attachment", petBody)
 	local attachment1 = Instance.new("Attachment", hrp)
 	attachment1.Position = Vector3.new(3, 2.5, 2)
 
@@ -102,20 +149,19 @@ function PetManager.EquipPet(player: Player, petKey: string)
 	alignPos.Attachment1 = attachment1
 	alignPos.Responsiveness = 18
 	alignPos.MaxForce = 50000
-	alignPos.Parent = petPart
+	alignPos.Parent = petBody
 
 	local alignRot = Instance.new("AlignOrientation")
 	alignRot.Attachment0 = attachment0
 	alignRot.Attachment1 = attachment1
 	alignRot.Responsiveness = 18
 	alignRot.MaxTorque = 50000
-	alignRot.Parent = petPart
+	alignRot.Parent = petBody
 
-	petModel.PrimaryPart = petPart
+	petModel.PrimaryPart = petBody
 	petModel.Parent = character
 end
 
--- Constrói os pontos de adoção de Pets no Hub
 function PetManager.BuildPetShop(parentFolder: Folder)
 	local debounceByPlayer: { [number]: number } = {}
 

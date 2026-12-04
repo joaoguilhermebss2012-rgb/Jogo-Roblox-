@@ -12,6 +12,7 @@ local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(sharedFolder:WaitForChild("Remotes"))
 local FishDatabase = require(sharedFolder:WaitForChild("FishDatabase"))
 local RodDatabase = require(sharedFolder:WaitForChild("RodDatabase"))
+local BaitDatabase = require(sharedFolder:WaitForChild("BaitDatabase"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -202,27 +203,45 @@ hudGui.DisplayOrder = 10
 hudGui.Parent = playerGui
 
 local hudPanel = Instance.new("Frame")
-hudPanel.Size = UDim2.fromOffset(175, 130)
-hudPanel.Position = UDim2.new(0, 16, 0.5, -65)
+hudPanel.Size = UDim2.fromOffset(195, 190)
+hudPanel.Position = UDim2.new(0, 16, 0.5, -95)
 hudPanel.BackgroundColor3 = Color3.fromRGB(20, 22, 32)
 hudPanel.BackgroundTransparency = 0.12
 hudPanel.Parent = hudGui
 applyCardStyle(hudPanel, 12, Color3.fromRGB(0, 200, 255), 1.8)
 
 local hudLayout = Instance.new("UIListLayout")
-hudLayout.Padding = UDim.new(0, 8)
+hudLayout.Padding = UDim.new(0, 7)
 hudLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 hudLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 hudLayout.Parent = hudPanel
 
 local backpackLabel = Instance.new("TextLabel")
-backpackLabel.Size = UDim2.new(1, -16, 0, 28)
+backpackLabel.Size = UDim2.new(1, -16, 0, 24)
 backpackLabel.BackgroundTransparency = 1
 backpackLabel.Text = "🎒 Mochila: 0 peixes"
 backpackLabel.TextColor3 = Color3.fromRGB(255, 230, 110)
 backpackLabel.Font = Enum.Font.FredokaOne
-backpackLabel.TextSize = 15
+backpackLabel.TextSize = 14
 backpackLabel.Parent = hudPanel
+
+local baitLabel = Instance.new("TextLabel")
+baitLabel.Size = UDim2.new(1, -16, 0, 22)
+baitLabel.BackgroundTransparency = 1
+baitLabel.Text = "🪱 Isca: Nenhuma"
+baitLabel.TextColor3 = Color3.fromRGB(160, 225, 255)
+baitLabel.Font = Enum.Font.GothamBold
+baitLabel.TextSize = 12
+baitLabel.Parent = hudPanel
+
+local rebirthLabel = Instance.new("TextLabel")
+rebirthLabel.Size = UDim2.new(1, -16, 0, 22)
+rebirthLabel.BackgroundTransparency = 1
+rebirthLabel.Text = "⭐ Multiplicador: 1.0x"
+rebirthLabel.TextColor3 = Color3.fromRGB(255, 145, 235)
+rebirthLabel.Font = Enum.Font.GothamBold
+rebirthLabel.TextSize = 12
+rebirthLabel.Parent = hudPanel
 
 local indexBtn = Instance.new("TextButton")
 indexBtn.Size = UDim2.new(1, -20, 0, 34)
@@ -245,6 +264,32 @@ gfxBtn.Parent = hudPanel
 applyCardStyle(gfxBtn, 8, Color3.fromRGB(120, 130, 160), 1.2)
 
 gfxBtn.MouseButton1Click:Connect(openGraphicsSelector)
+
+-- Atualiza isca e multiplicador de rebirth em tempo real
+local function updateBaitHud()
+	local baitId = player:GetAttribute("ActiveBait")
+	local charges = player:GetAttribute("BaitCharges")
+	if typeof(baitId) == "string" and typeof(charges) == "number" and charges > 0 and BaitDatabase.ById[baitId] then
+		baitLabel.Text = string.format("%s (%dx)", BaitDatabase.ById[baitId].Name, charges)
+	else
+		baitLabel.Text = "🪱 Isca: Nenhuma"
+	end
+end
+player:GetAttributeChangedSignal("ActiveBait"):Connect(updateBaitHud)
+player:GetAttributeChangedSignal("BaitCharges"):Connect(updateBaitHud)
+updateBaitHud()
+
+task.spawn(function()
+	local ls = player:WaitForChild("leaderstats", 15)
+	local rebirths = ls and ls:WaitForChild("Rebirths", 10)
+	if rebirths and rebirths:IsA("IntValue") then
+		local function updateRebirth()
+			rebirthLabel.Text = string.format("⭐ Multiplicador: %.1fx", 1 + rebirths.Value * 0.5)
+		end
+		rebirths.Changed:Connect(updateRebirth)
+		updateRebirth()
+	end
+end)
 
 -- Atualiza contador da mochila em tempo real
 task.spawn(function()
@@ -482,6 +527,53 @@ local function isPlayerNearWaterClient(): boolean
 	return false
 end
 
+local function createCastVisual(tool: Tool): (() -> (), BasePart?)
+	local character = player.Character
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	local rodTip = tool:FindFirstChild("Tip") or tool:FindFirstChild("Handle")
+	if not hrp or not hrp:IsA("BasePart") or not rodTip or not rodTip:IsA("BasePart") then
+		return function() end, nil
+	end
+
+	local tipAtt = Instance.new("Attachment")
+	tipAtt.Name = "FishingLineStart"
+	tipAtt.Parent = rodTip
+
+	local bobber = Instance.new("Part")
+	bobber.Name = "ClientFishingBobber"
+	bobber.Shape = Enum.PartType.Ball
+	bobber.Size = Vector3.new(0.8, 0.8, 0.8)
+	bobber.Color = Color3.fromRGB(255, 60, 60)
+	bobber.Material = Enum.Material.Neon
+	bobber.Anchored = true
+	bobber.CanCollide = false
+	bobber.Position = hrp.Position + hrp.CFrame.LookVector * 14 + Vector3.new(0, -1.5, 0)
+	bobber.Parent = Workspace
+
+	local bobberAtt = Instance.new("Attachment")
+	bobberAtt.Parent = bobber
+
+	local beam = Instance.new("Beam")
+	beam.Attachment0 = tipAtt
+	beam.Attachment1 = bobberAtt
+	beam.Width0 = 0.08
+	beam.Width1 = 0.08
+	beam.Color = ColorSequence.new(Color3.fromRGB(230, 245, 255))
+	beam.FaceCamera = true
+	beam.Parent = bobber
+
+	local function cleanup()
+		if tipAtt.Parent then
+			tipAtt:Destroy()
+		end
+		if bobber.Parent then
+			bobber:Destroy()
+		end
+	end
+
+	return cleanup, bobber
+end
+
 local function startFishingMinigame(tool: Tool)
 	if isFishing then
 		return
@@ -492,6 +584,8 @@ local function startFishingMinigame(tool: Tool)
 	end
 
 	isFishing = true
+	local cleanupCast, bobber = createCastVisual(tool)
+	local baseBobberPos = if bobber then bobber.Position else Vector3.zero
 
 	local rodData = RodDatabase.GetByToolName(tool.Name)
 	local zoneHeightScale = math.clamp(0.28 * rodData.ZoneScale, 0.25, 0.45)
@@ -574,10 +668,16 @@ local function startFishingMinigame(tool: Tool)
 	renderConn = RunService.RenderStepped:Connect(function(dt)
 		if not minigameGui.Parent then
 			renderConn:Disconnect()
+			inputConn:Disconnect()
+			cleanupCast()
+			isFishing = false
 			return
 		end
 
 		elapsed += dt
+		if bobber and bobber.Parent then
+			bobber.Position = baseBobberPos + Vector3.new(0, math.sin(elapsed * 8) * 0.25, 0)
+		end
 		-- Movimento suave da área verde
 		zoneY += zoneDir * dt * 0.28
 		if zoneY <= 0.05 then
@@ -606,12 +706,14 @@ local function startFishingMinigame(tool: Tool)
 		if progress >= 1 then
 			renderConn:Disconnect()
 			inputConn:Disconnect()
+			cleanupCast()
 			minigameGui:Destroy()
 			isFishing = false
 			startFishingEvent:FireServer()
 		elseif progress <= 0 or elapsed >= 8 then
 			renderConn:Disconnect()
 			inputConn:Disconnect()
+			cleanupCast()
 			minigameGui:Destroy()
 			isFishing = false
 			showToast("💨 O peixe escapou! Clique mais rápido na barra verde!", Color3.fromRGB(255, 90, 90))
@@ -619,20 +721,22 @@ local function startFishingMinigame(tool: Tool)
 	end)
 end
 
+local function hookTool(child: Instance)
+	if child:IsA("Tool") and (child:GetAttribute("RodId") or child.Name:find("Vara")) then
+		if child:GetAttribute("ClientBound") then
+			return
+		end
+		child:SetAttribute("ClientBound", true)
+		child.Activated:Connect(function()
+			startFishingMinigame(child)
+		end)
+	end
+end
+
 local function bindRod(character: Model)
-	character.ChildAdded:Connect(function(child)
-		if child:IsA("Tool") and (child:GetAttribute("RodId") or child.Name:find("Vara")) then
-			child.Activated:Connect(function()
-				startFishingMinigame(child)
-			end)
-		end
-	end)
+	character.ChildAdded:Connect(hookTool)
 	for _, child in ipairs(character:GetChildren()) do
-		if child:IsA("Tool") and (child:GetAttribute("RodId") or child.Name:find("Vara")) then
-			child.Activated:Connect(function()
-				startFishingMinigame(child)
-			end)
-		end
+		hookTool(child)
 	end
 end
 

@@ -1,10 +1,11 @@
 --!strict
--- Loja de Varas de Pesca e Upgrades (Server)
+-- Loja de Varas de Pesca e Iscas Especiais (Server)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
 local RodDatabase = require(sharedFolder:WaitForChild("RodDatabase"))
+local BaitDatabase = require(sharedFolder:WaitForChild("BaitDatabase"))
 local PlayerHelpers = require(script.Parent:WaitForChild("PlayerHelpers"))
 
 local ShopManager = {}
@@ -19,7 +20,7 @@ function ShopManager.BuildRodShop(parentFolder: Folder)
 		},
 		{
 			RodId = "Mitica",
-			Position = Vector3.new(-45, 1, 35),
+			Position = Vector3.new(-45, 1, 32),
 			PadColor = Color3.fromRGB(160, 50, 255),
 			Text = "⚡ VARA MÍTICA BRAINROT (R$ 2.500) ⚡\n[3.5x Sorte + Mega Área Verde]",
 		},
@@ -73,6 +74,66 @@ function ShopManager.BuildRodShop(parentFolder: Folder)
 				PlayerHelpers.Notify(
 					player,
 					string.format("❌ Faltam R$ %d para comprar %s!", rod.Price - money.Value, rod.ToolName),
+					Color3.fromRGB(255, 90, 90)
+				)
+			end
+		end)
+	end
+
+	-- Loja de Iscas (Baits) na frente do Lago (Z = 34)
+	local baitPositions = {
+		Vector3.new(-22, 1, 34),
+		Vector3.new(0, 1, 34),
+		Vector3.new(22, 1, 34),
+	}
+
+	for i, bait in ipairs(BaitDatabase.Ordered) do
+		local pos = baitPositions[i]
+		if not pos then
+			continue
+		end
+
+		local baitPad = PlayerHelpers.CreatePadWithLabel(
+			parentFolder,
+			"BaitPad_" .. bait.Id,
+			pos,
+			Vector3.new(12, 1.2, 12),
+			bait.PadColor,
+			string.format("%s (R$ %d)\n[%dx usos | %.1fx Sorte]", bait.Name, bait.Price, bait.Charges, bait.LuckBonus),
+			Color3.fromRGB(255, 255, 255)
+		)
+
+		baitPad.Touched:Connect(function(hit)
+			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			if not player then
+				return
+			end
+			local now = os.clock()
+			if now - (debounceByPlayer[player.UserId] or 0) < 1.5 then
+				return
+			end
+			debounceByPlayer[player.UserId] = now
+
+			local money = PlayerHelpers.GetMoneyValue(player)
+			if not money then
+				return
+			end
+
+			if money.Value >= bait.Price then
+				money.Value -= bait.Price
+				local currentBait = player:GetAttribute("ActiveBait")
+				local currentCharges = player:GetAttribute("BaitCharges")
+				local newCharges = bait.Charges
+				if currentBait == bait.Id and typeof(currentCharges) == "number" then
+					newCharges += currentCharges
+				end
+				player:SetAttribute("ActiveBait", bait.Id)
+				player:SetAttribute("BaitCharges", newCharges)
+				PlayerHelpers.Notify(player, string.format("%s equipada (%dx usos)!", bait.Name, newCharges), bait.PadColor)
+			else
+				PlayerHelpers.Notify(
+					player,
+					string.format("❌ Faltam R$ %d para comprar %s!", bait.Price - money.Value, bait.Name),
 					Color3.fromRGB(255, 90, 90)
 				)
 			end

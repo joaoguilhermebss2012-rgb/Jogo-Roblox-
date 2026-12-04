@@ -1,5 +1,5 @@
 --!strict
--- Gerenciador dos Aquários nas 4 Portas, Lago Principal e Área de Venda
+-- Gerenciador dos Aquários 3D nas 4 Portas, Lago Principal e Área de Venda
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
@@ -22,35 +22,104 @@ local function recalculateTankIncome(tankFishFolder: Folder): number
 	return total
 end
 
-local function spawnSwimmingFish(tank: Model, centerPos: Vector3, fishColor: Color3, weight: number)
-	local scale = math.clamp(0.8 + (weight / 80), 0.8, 2.2)
-	local swimmingFish = Instance.new("Part")
-	swimmingFish.Name = "SwimmingFish"
-	swimmingFish.Size = Vector3.new(1.2 * scale, 0.8 * scale, 2.4 * scale)
-	swimmingFish.Color = fishColor
-	swimmingFish.Material = Enum.Material.Neon
-	swimmingFish.Anchored = true
-	swimmingFish.CanCollide = false
-	swimmingFish.Parent = tank
+local function create3DFishModel(parent: Instance, color: Color3, scale: number, isRare: boolean): (Model, Part)
+	local model = Instance.new("Model")
+	model.Name = "SwimmingFishModel"
+
+	-- Corpo principal
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Size = Vector3.new(1.1 * scale, 0.85 * scale, 2.1 * scale)
+	body.Shape = Enum.PartType.Ball
+	body.Color = color
+	body.Material = Enum.Material.SmoothPlastic
+	body.Anchored = true
+	body.CanCollide = false
+	body.Parent = model
+
+	-- Cauda
+	local tail = Instance.new("Part")
+	tail.Name = "Tail"
+	tail.Size = Vector3.new(0.25 * scale, 0.85 * scale, 0.9 * scale)
+	tail.Color = color
+	tail.Material = Enum.Material.Neon
+	tail.Anchored = true
+	tail.CanCollide = false
+	tail.Parent = model
+
+	-- Barbatana dorsal
+	local fin = Instance.new("Part")
+	fin.Name = "DorsalFin"
+	fin.Size = Vector3.new(0.18 * scale, 0.5 * scale, 0.7 * scale)
+	fin.Color = Color3.fromRGB(255, 255, 255)
+	fin.Material = Enum.Material.Neon
+	fin.Anchored = true
+	fin.CanCollide = false
+	fin.Parent = model
+
+	-- Olhos
+	local leftEye = Instance.new("Part")
+	leftEye.Name = "EyeL"
+	leftEye.Shape = Enum.PartType.Ball
+	leftEye.Size = Vector3.new(0.24 * scale, 0.24 * scale, 0.24 * scale)
+	leftEye.Color = Color3.fromRGB(15, 15, 20)
+	leftEye.Material = Enum.Material.SmoothPlastic
+	leftEye.Anchored = true
+	leftEye.CanCollide = false
+	leftEye.Parent = model
+
+	local rightEye = leftEye:Clone()
+	rightEye.Name = "EyeR"
+	rightEye.Parent = model
+
+	if isRare then
+		local sparkles = Instance.new("ParticleEmitter")
+		sparkles.Rate = 8
+		sparkles.Lifetime = NumberRange.new(0.6, 1.2)
+		sparkles.Speed = NumberRange.new(1, 2)
+		sparkles.Size = NumberSequence.new(0.25, 0)
+		sparkles.Color = ColorSequence.new(color, Color3.fromRGB(255, 255, 255))
+		sparkles.Parent = body
+	end
+
+	model.PrimaryPart = body
+	model.Parent = parent
+	return model, body
+end
+
+local function spawnSwimmingFish(tank: Model, centerPos: Vector3, fishColor: Color3, weight: number, isRare: boolean)
+	local scale = math.clamp(0.75 + (weight / 85), 0.75, 1.85)
+	local fishModel, body = create3DFishModel(tank, fishColor, scale, isRare)
+	local tail = fishModel:FindFirstChild("Tail") :: BasePart
+	local fin = fishModel:FindFirstChild("DorsalFin") :: BasePart
+	local eyeL = fishModel:FindFirstChild("EyeL") :: BasePart
+	local eyeR = fishModel:FindFirstChild("EyeR") :: BasePart
 
 	task.spawn(function()
 		local angle = math.random(0, 360)
-		local speed = math.random(22, 36) / 10
-		local radiusX = math.random(40, 65) / 10
-		local radiusZ = math.random(30, 45) / 10
-		while swimmingFish.Parent do
+		local speed = math.random(20, 34) / 10
+		local radiusX = math.random(35, 62) / 10
+		local radiusZ = math.random(25, 42) / 10
+		local baseY = (math.random(-20, 20) / 10)
+		while fishModel.Parent and body.Parent do
 			angle += speed
 			local rad = math.rad(angle)
-			local yOffset = math.sin(angle * 0.05) * 2
-			swimmingFish.CFrame = CFrame.new(centerPos + Vector3.new(math.cos(rad) * radiusX, yOffset, math.sin(rad) * radiusZ))
-				* CFrame.Angles(0, -rad + math.pi / 2, 0)
+			local yOffset = baseY + math.sin(angle * 0.06) * 1.2
+			local pos = centerPos + Vector3.new(math.cos(rad) * radiusX, yOffset, math.sin(rad) * radiusZ)
+			local cf = CFrame.new(pos) * CFrame.Angles(0, -rad + math.pi, 0)
+			local tailWag = math.sin(angle * 0.25) * 0.35
+
+			body.CFrame = cf
+			tail.CFrame = cf * CFrame.new(0, 0, 1.15 * scale) * CFrame.Angles(0, tailWag, 0)
+			fin.CFrame = cf * CFrame.new(0, 0.55 * scale, 0)
+			eyeL.CFrame = cf * CFrame.new(-0.38 * scale, 0.16 * scale, -0.75 * scale)
+			eyeR.CFrame = cf * CFrame.new(0.38 * scale, 0.16 * scale, -0.75 * scale)
 			task.wait(0.03)
 		end
 	end)
 end
 
 function AquariumManager.Build(expansionFolder: Folder)
-	-- 1. Os 4 Aquários alinhados às baias/portas do mapa
 	local bays = {
 		{ Pos = Vector3.new(-38, 5, -5), Name = "Aquário 1" },
 		{ Pos = Vector3.new(-13, 5, -5), Name = "Aquário 2" },
@@ -70,9 +139,17 @@ function AquariumManager.Build(expansionFolder: Folder)
 		water.Anchored = true
 		water.CanCollide = false
 		water.Material = Enum.Material.Glass
-		water.Transparency = 0.35
-		water.Color = Color3.fromRGB(0, 150, 255)
+		water.Transparency = 0.38
+		water.Color = Color3.fromRGB(0, 155, 255)
 		water.Parent = tank
+
+		local bubbles = Instance.new("ParticleEmitter")
+		bubbles.Rate = 6
+		bubbles.Lifetime = NumberRange.new(1.5, 2.8)
+		bubbles.Speed = NumberRange.new(2, 4)
+		bubbles.Size = NumberSequence.new(0.2, 0.05)
+		bubbles.Color = ColorSequence.new(Color3.fromRGB(200, 245, 255))
+		bubbles.Parent = water
 
 		local glass = Instance.new("Part")
 		glass.Name = "FrontGlass"
@@ -80,7 +157,7 @@ function AquariumManager.Build(expansionFolder: Folder)
 		glass.Position = bay.Pos + Vector3.new(0, 0, 7)
 		glass.Anchored = true
 		glass.Material = Enum.Material.Glass
-		glass.Transparency = 0.75
+		glass.Transparency = 0.78
 		glass.Color = Color3.fromRGB(200, 240, 255)
 		glass.Parent = tank
 
@@ -147,7 +224,6 @@ function AquariumManager.Build(expansionFolder: Folder)
 				return
 			end
 
-			-- Escolhe o peixe mais valioso da mochila para colocar no aquário
 			local bestFish: IntValue? = nil
 			local bestValue = -1
 			for _, child in ipairs(inv:GetChildren()) do
@@ -169,7 +245,7 @@ function AquariumManager.Build(expansionFolder: Folder)
 			local income = if incVal and incVal:IsA("IntValue") then incVal.Value else 5
 
 			bestFish.Parent = tankFishFolder
-			spawnSwimmingFish(tank, bay.Pos, fishColor, weight)
+			spawnSwimmingFish(tank, bay.Pos, fishColor, weight, bestValue >= 380)
 
 			local totalIncome = recalculateTankIncome(tankFishFolder)
 			infoTxt.Text = string.format("🫧 %s (%d/%d) 🫧\n[+R$ %d/s Renda Passiva]", bay.Name, #tankFishFolder:GetChildren(), MAX_FISH_PER_TANK, totalIncome)
@@ -177,7 +253,7 @@ function AquariumManager.Build(expansionFolder: Folder)
 		end)
 	end
 
-	-- 2. Lago de Pesca Principal
+	-- Lago Principal
 	local lake = Instance.new("Part")
 	lake.Name = "LakeWater"
 	lake.Size = Vector3.new(120, 6, 100)
@@ -191,7 +267,7 @@ function AquariumManager.Build(expansionFolder: Folder)
 
 	local lakeLight = Instance.new("PointLight")
 	lakeLight.Color = Color3.fromRGB(0, 220, 255)
-	lakeLight.Range = 70
+	lakeLight.Range = 75
 	lakeLight.Brightness = 2.5
 	lakeLight.Parent = lake
 
@@ -212,7 +288,7 @@ function AquariumManager.Build(expansionFolder: Folder)
 	lakeTxt.TextStrokeTransparency = 0
 	lakeTxt.Parent = lakeGui
 
-	-- 3. Sell Pad (Venda de Peixes)
+	-- Sell Pad
 	local sellPad = PlayerHelpers.CreatePadWithLabel(
 		expansionFolder,
 		"SellPad",
@@ -254,15 +330,16 @@ function AquariumManager.Build(expansionFolder: Folder)
 			end
 			fish:Destroy()
 		end
-		money.Value += total
-		PlayerHelpers.Notify(player, string.format("💰 Vendeu %d peixe(s) por R$ %d!", count, total), Color3.fromRGB(255, 215, 0))
+		local mult = PlayerHelpers.GetRebirthMultiplier(player)
+		local finalTotal = math.floor(total * mult)
+		money.Value += finalTotal
+		PlayerHelpers.Notify(player, string.format("💰 Vendeu %d peixe(s) por R$ %d (%.1fx Rebirth)!", count, finalTotal, mult), Color3.fromRGB(255, 215, 0))
 	end)
 end
 
--- Calcula a renda passiva somando os peixes reais de todos os aquários
 function AquariumManager.GetTotalPassiveIncome(): number
 	local expansion = Workspace:FindFirstChild("FishingExpansion")
-	local totalIncome = 5 -- Base por segundo no servidor
+	local totalIncome = 5
 	if not expansion then
 		return totalIncome
 	end
