@@ -1,152 +1,168 @@
 --!strict
 -- Sistema de Pets Memes Flutuantes (Server)
 local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
+
+local PlayerHelpers = require(script.Parent:WaitForChild("PlayerHelpers"))
 
 local PetManager = {}
 
 export type PetInfo = {
-    Name: string,
-    Price: number,
-    Color: Color3,
-    LuckMultiplier: number
+	Id: string,
+	Name: string,
+	Price: number,
+	Color: Color3,
+	LuckMultiplier: number,
+	Position: Vector3,
+	PadColor: Color3,
 }
 
 PetManager.Pets = {
-    ["HamsterPet"] = {
-        Name = "🐹 Pet Hamster Triste",
-        Price = 500,
-        Color = Color3.fromRGB(255, 180, 130),
-        LuckMultiplier = 1.5
-    },
-    ["ChillPet"] = {
-        Name = "🦫 Pet Chill Guy",
-        Price = 2000,
-        Color = Color3.fromRGB(160, 100, 50),
-        LuckMultiplier = 2.5
-    }
-}
+	["HamsterPet"] = {
+		Id = "HamsterPet",
+		Name = "🐹 Pet Hamster Triste",
+		Price = 500,
+		Color = Color3.fromRGB(255, 180, 130),
+		LuckMultiplier = 1.5,
+		Position = Vector3.new(-45, 1, -20),
+		PadColor = Color3.fromRGB(255, 105, 180),
+	},
+	["ChillPet"] = {
+		Id = "ChillPet",
+		Name = "🦫 Pet Chill Guy",
+		Price = 2000,
+		Color = Color3.fromRGB(160, 100, 50),
+		LuckMultiplier = 2.5,
+		Position = Vector3.new(45, 1, -20),
+		PadColor = Color3.fromRGB(210, 130, 70),
+	},
+} :: { [string]: PetInfo }
 
 -- Cria o Pet visual e faz ele seguir o ombro do jogador
 function PetManager.EquipPet(player: Player, petKey: string)
-    local petData = PetManager.Pets[petKey]
-    if not petData then return end
+	local petData = PetManager.Pets[petKey]
+	if not petData then
+		return
+	end
 
-    local character = player.Character or player.CharacterAdded:Wait()
-    local hrp = character:WaitForChild("HumanoidRootPart") :: BasePart
+	player:SetAttribute("EquippedPet", petKey)
+	player:SetAttribute("PetLuckMultiplier", petData.LuckMultiplier)
 
-    -- Remove pet antigo se tiver
-    local oldPet = character:FindFirstChild("EquippedMemePet")
-    if oldPet then oldPet:Destroy() end
+	local character = player.Character
+	if not character then
+		return
+	end
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if not hrp or not hrp:IsA("BasePart") then
+		return
+	end
 
-    local petModel = Instance.new("Model")
-    petModel.Name = "EquippedMemePet"
+	local oldPet = character:FindFirstChild("EquippedMemePet")
+	if oldPet then
+		oldPet:Destroy()
+	end
 
-    local petPart = Instance.new("Part")
-    petPart.Name = "PetBody"
-    petPart.Shape = Enum.PartType.Ball
-    petPart.Size = Vector3.new(2, 2, 2)
-    petPart.Color = petData.Color
-    petPart.Material = Enum.Material.Neon
-    petPart.CanCollide = false
-    petPart.Anchored = false
-    petPart.Parent = petModel
+	local petModel = Instance.new("Model")
+	petModel.Name = "EquippedMemePet"
 
-    -- Nome flutuante em cima do Pet
-    local billboard = Instance.new("BillboardGui")
-    billboard.Size = UDim2.fromOffset(160, 40)
-    billboard.StudsOffset = Vector3.new(0, 2, 0)
-    billboard.AlwaysOnTop = true
-    billboard.Adornee = petPart
-    billboard.Parent = petModel
+	local petPart = Instance.new("Part")
+	petPart.Name = "PetBody"
+	petPart.Shape = Enum.PartType.Ball
+	petPart.Size = Vector3.new(2, 2, 2)
+	petPart.Color = petData.Color
+	petPart.Material = Enum.Material.Neon
+	petPart.CanCollide = false
+	petPart.Anchored = false
+	petPart.Massless = true
+	petPart.CFrame = hrp.CFrame * CFrame.new(3, 2.5, 2)
+	petPart.Parent = petModel
 
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.fromScale(1, 1)
-    label.BackgroundTransparency = 1
-    label.Text = petData.Name .. "\n[+" .. petData.LuckMultiplier .. "x Sorte]"
-    label.TextColor3 = Color3.fromRGB(255, 255, 0)
-    label.Font = Enum.Font.FredokaOne
-    label.TextSize = 12
-    label.Parent = billboard
+	local billboard = Instance.new("BillboardGui")
+	billboard.Size = UDim2.fromOffset(170, 42)
+	billboard.StudsOffset = Vector3.new(0, 2.2, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Adornee = petPart
+	billboard.Parent = petModel
 
-    -- Mecânica de seguir com BodyPosition/AlignPosition
-    local attachment0 = Instance.new("Attachment", petPart)
-    local attachment1 = Instance.new("Attachment", hrp)
-    attachment1.Position = Vector3.new(3, 2.5, 2) -- Fica flutuando no ombro direito
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = string.format("%s\n[+%.1fx Sorte]", petData.Name, petData.LuckMultiplier)
+	label.TextColor3 = Color3.fromRGB(255, 255, 0)
+	label.Font = Enum.Font.FredokaOne
+	label.TextSize = 12
+	label.TextStrokeTransparency = 0
+	label.Parent = billboard
 
-    local alignPos = Instance.new("AlignPosition")
-    alignPos.Attachment0 = attachment0
-    alignPos.Attachment1 = attachment1
-    alignPos.Responsiveness = 15
-    alignPos.MaxForce = 50000
-    alignPos.Parent = petPart
+	local attachment0 = Instance.new("Attachment", petPart)
+	local attachment1 = Instance.new("Attachment", hrp)
+	attachment1.Position = Vector3.new(3, 2.5, 2)
 
-    local alignRot = Instance.new("AlignOrientation")
-    alignRot.Attachment0 = attachment0
-    alignRot.Attachment1 = attachment1
-    alignRot.Responsiveness = 15
-    alignRot.MaxTorque = 50000
-    alignRot.Parent = petPart
+	local alignPos = Instance.new("AlignPosition")
+	alignPos.Attachment0 = attachment0
+	alignPos.Attachment1 = attachment1
+	alignPos.Responsiveness = 18
+	alignPos.MaxForce = 50000
+	alignPos.Parent = petPart
 
-    petModel.PrimaryPart = petPart
-    petModel.Parent = character
-    print("[Pet] " .. player.Name .. " equipou " .. petData.Name)
+	local alignRot = Instance.new("AlignOrientation")
+	alignRot.Attachment0 = attachment0
+	alignRot.Attachment1 = attachment1
+	alignRot.Responsiveness = 18
+	alignRot.MaxTorque = 50000
+	alignRot.Parent = petPart
+
+	petModel.PrimaryPart = petPart
+	petModel.Parent = character
 end
 
--- Loja de Pets no Hub
-function PetManager.BuildPetShop()
-    local existingShop = Workspace:FindFirstChild("PetShopArea")
-    if existingShop then existingShop:Destroy() end
+-- Constrói os pontos de adoção de Pets no Hub
+function PetManager.BuildPetShop(parentFolder: Folder)
+	local debounceByPlayer: { [number]: number } = {}
 
-    local shopFolder = Instance.new("Folder")
-    shopFolder.Name = "PetShopArea"
-    shopFolder.Parent = Workspace
+	for petKey, petData in pairs(PetManager.Pets) do
+		local petPad = PlayerHelpers.CreatePadWithLabel(
+			parentFolder,
+			"PetShopPad_" .. petKey,
+			petData.Position,
+			Vector3.new(14, 1.2, 14),
+			petData.PadColor,
+			string.format("🐾 %s (R$ %d) 🐾\n[Pise para Adotar (+%.1fx Sorte)]", petData.Name, petData.Price, petData.LuckMultiplier)
+		)
 
-    -- Plataforma da Loja de Pets
-    local petPad = Instance.new("Part")
-    petPad.Name = "PetShopPad"
-    petPad.Size = Vector3.new(16, 1.2, 16)
-    petPad.Position = Vector3.new(-35, 1, -20)
-    petPad.Anchored = true
-    petPad.Material = Enum.Material.Neon
-    petPad.Color = Color3.fromRGB(255, 105, 180) -- Rosa Choque Neon
-    petPad.Parent = shopFolder
+		petPad.Touched:Connect(function(hit)
+			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			if not player then
+				return
+			end
+			local now = os.clock()
+			if now - (debounceByPlayer[player.UserId] or 0) < 1.5 then
+				return
+			end
+			debounceByPlayer[player.UserId] = now
 
-    local shopGui = Instance.new("BillboardGui")
-    shopGui.Size = UDim2.fromOffset(260, 60)
-    shopGui.StudsOffset = Vector3.new(0, 7, 0)
-    shopGui.AlwaysOnTop = true
-    shopGui.Adornee = petPad
-    shopGui.Parent = shopFolder
+			if player:GetAttribute("EquippedPet") == petKey then
+				PlayerHelpers.Notify(player, "✅ Você já está com " .. petData.Name .. " equipado!", Color3.fromRGB(150, 230, 150))
+				return
+			end
 
-    local shopLabel = Instance.new("TextLabel")
-    shopLabel.Size = UDim2.fromScale(1, 1)
-    shopLabel.BackgroundTransparency = 1
-    shopLabel.Text = "🐾 ADOTAR PET HAMSTER (R$ 500) 🐾\n[Pise para Comprar e Ganhar +1.5x Sorte]"
-    shopLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    shopLabel.Font = Enum.Font.FredokaOne
-    shopLabel.TextSize = 13
-    shopLabel.TextStrokeTransparency = 0
-    shopLabel.Parent = shopGui
+			local money = PlayerHelpers.GetMoneyValue(player)
+			if not money then
+				return
+			end
 
-    local debounce = false
-    petPad.Touched:Connect(function(hit)
-        local character = hit.Parent
-        local player = character and Players:GetPlayerFromCharacter(character)
-        if player and not debounce then
-            debounce = true
-            local leaderstats = player:FindFirstChild("leaderstats")
-            local money = leaderstats and leaderstats:FindFirstChild("Dinheiro")
-            if money and money:IsA("IntValue") then
-                if money.Value >= 500 then
-                    money.Value -= 500
-                    PetManager.EquipPet(player, "HamsterPet")
-                end
-            end
-            task.wait(2)
-            debounce = false
-        end
-    end)
+			if money.Value >= petData.Price then
+				money.Value -= petData.Price
+				PetManager.EquipPet(player, petKey)
+				PlayerHelpers.Notify(player, string.format("🐾 Adotou %s! (+%.1fx Sorte)", petData.Name, petData.LuckMultiplier), Color3.fromRGB(255, 130, 210))
+			else
+				PlayerHelpers.Notify(
+					player,
+					string.format("❌ Faltam R$ %d para adotar %s!", petData.Price - money.Value, petData.Name),
+					Color3.fromRGB(255, 90, 90)
+				)
+			end
+		end)
+	end
 end
 
 return PetManager

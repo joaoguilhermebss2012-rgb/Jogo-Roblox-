@@ -1,81 +1,83 @@
 --!strict
 -- Loja de Varas de Pesca e Upgrades (Server)
-local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
+local RodDatabase = require(sharedFolder:WaitForChild("RodDatabase"))
+local PlayerHelpers = require(script.Parent:WaitForChild("PlayerHelpers"))
 
 local ShopManager = {}
 
-function ShopManager.BuildRodShop()
-    local existingShop = Workspace:FindFirstChild("RodShopArea")
-    if existingShop then existingShop:Destroy() end
+function ShopManager.BuildRodShop(parentFolder: Folder)
+	local shopConfigs = {
+		{
+			RodId = "Dourada",
+			Position = Vector3.new(-45, 1, 15),
+			PadColor = Color3.fromRGB(255, 200, 0),
+			Text = "🌟 VARA DOURADA (R$ 200) 🌟\n[2x Sorte + Minigame Fácil]",
+		},
+		{
+			RodId = "Mitica",
+			Position = Vector3.new(-45, 1, 35),
+			PadColor = Color3.fromRGB(160, 50, 255),
+			Text = "⚡ VARA MÍTICA BRAINROT (R$ 2.500) ⚡\n[3.5x Sorte + Mega Área Verde]",
+		},
+	}
 
-    local shopFolder = Instance.new("Folder")
-    shopFolder.Name = "RodShopArea"
-    shopFolder.Parent = Workspace
+	local debounceByPlayer: { [number]: number } = {}
 
-    -- Plataforma da Loja
-    local shopPad = Instance.new("Part")
-    shopPad.Name = "ShopPad"
-    shopPad.Size = Vector3.new(18, 1.5, 18)
-    shopPad.Position = Vector3.new(-35, 1, 15)
-    shopPad.Anchored = true
-    shopPad.Material = Enum.Material.Neon
-    shopPad.Color = Color3.fromRGB(138, 43, 226) -- Roxo Místico
-    shopPad.Parent = shopFolder
+	for _, cfg in ipairs(shopConfigs) do
+		local rod = RodDatabase.List[cfg.RodId]
+		if not rod then
+			continue
+		end
 
-    -- Placa 3D
-    local shopGui = Instance.new("BillboardGui")
-    shopGui.Size = UDim2.fromOffset(260, 60)
-    shopGui.StudsOffset = Vector3.new(0, 8, 0)
-    shopGui.AlwaysOnTop = true
-    shopGui.Adornee = shopPad
-    shopGui.Parent = shopFolder
+		local shopPad = PlayerHelpers.CreatePadWithLabel(
+			parentFolder,
+			"ShopPad_" .. cfg.RodId,
+			cfg.Position,
+			Vector3.new(14, 1.2, 14),
+			cfg.PadColor,
+			cfg.Text,
+			Color3.fromRGB(255, 240, 140)
+		)
 
-    local shopLabel = Instance.new("TextLabel")
-    shopLabel.Size = UDim2.fromScale(1, 1)
-    shopLabel.BackgroundTransparency = 1
-    shopLabel.Text = "✨ UPGRADE DE VARA (R$ 200) ✨\n[Pise para Comprar a Vara Dourada]"
-    shopLabel.TextColor3 = Color3.fromRGB(255, 230, 0)
-    shopLabel.Font = Enum.Font.FredokaOne
-    shopLabel.TextSize = 15
-    shopLabel.TextStrokeTransparency = 0
-    shopLabel.Parent = shopGui
+		shopPad.Touched:Connect(function(hit)
+			local player = Players:GetPlayerFromCharacter(hit.Parent)
+			if not player then
+				return
+			end
+			local now = os.clock()
+			if now - (debounceByPlayer[player.UserId] or 0) < 1.5 then
+				return
+			end
+			debounceByPlayer[player.UserId] = now
 
-    -- Lógica de Compra ao pisar
-    local debounce = false
-    shopPad.Touched:Connect(function(hit)
-        local character = hit.Parent
-        local player = character and Players:GetPlayerFromCharacter(character)
-        if player and not debounce then
-            debounce = true
-            local leaderstats = player:FindFirstChild("leaderstats")
-            local money = leaderstats and leaderstats:FindFirstChild("Dinheiro")
+			if PlayerHelpers.HasRod(player, cfg.RodId) then
+				PlayerHelpers.GiveRod(player, cfg.RodId)
+				PlayerHelpers.Notify(player, "✅ Você já possui a " .. rod.ToolName .. "!", Color3.fromRGB(140, 230, 140))
+				return
+			end
 
-            if money and money:IsA("IntValue") then
-                if money.Value >= 200 then
-                    money.Value -= 200
+			local money = PlayerHelpers.GetMoneyValue(player)
+			if not money then
+				return
+			end
 
-                    -- Dá a Vara Dourada de Meme
-                    local goldenRod = Instance.new("Tool")
-                    goldenRod.Name = "🌟 Vara Dourada Sigmática"
-                    goldenRod.RequiresHandle = true
-                    goldenRod.CanBeDropped = false
-
-                    local handle = Instance.new("Part")
-                    handle.Name = "Handle"
-                    handle.Size = Vector3.new(0.5, 7, 0.5)
-                    handle.Material = Enum.Material.Neon
-                    handle.Color = Color3.fromRGB(255, 215, 0)
-                    handle.Parent = goldenRod
-
-                    goldenRod.Parent = player.Backpack
-                    print("[Loja] " .. player.Name .. " comprou a Vara Dourada!")
-                end
-            end
-            task.wait(2)
-            debounce = false
-        end
-    end)
+			if money.Value >= rod.Price then
+				money.Value -= rod.Price
+				PlayerHelpers.GiveRod(player, cfg.RodId)
+				PlayerHelpers.Notify(player, "🎉 Comprou " .. rod.ToolName .. "! Equipe na mochila!", Color3.fromRGB(255, 215, 0))
+			else
+				PlayerHelpers.Notify(
+					player,
+					string.format("❌ Faltam R$ %d para comprar %s!", rod.Price - money.Value, rod.ToolName),
+					Color3.fromRGB(255, 90, 90)
+				)
+			end
+		end)
+	end
 end
 
 return ShopManager
